@@ -42,7 +42,7 @@ revisions:
 - `department`: Usually "Engineering"
 - `doc_number`: Dilon document number (format: `DD_XXX_XXXXX`)
 - `current_revision`: Current revision number (string)
-- `department_head`: Department head approver name
+- `department_head`: Department head approver name. If the department head is also the preparer (`author`, or one name in a comma-separated `author`; case and extra whitespace ignored), the signature table leaves out the Department Head row, because that person already signs in the Preparer row
 - `signature_fields`: Array of additional approvers, each a `department`/`name` pair (may be empty) - lets each document declare its own set of signators (e.g. Regulatory, Quality) instead of a fixed pair of roles
 - `revisions`: Array of revision history entries
 

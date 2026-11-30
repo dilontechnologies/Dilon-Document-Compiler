@@ -16,7 +16,7 @@ Helps create and maintain Dilon Technologies markdown documents in the company's
    - `department` (default: "--")
    - `doc_number` (default: "DD_XXX_XXXXX")
    - `current_revision` (default: "00")
-   - `department_head` (default: "--")
+   - `department_head` (default: "--") — if the department head is also the preparer, give `department_head` the same name as `author`; the compiler then omits the Department Head row instead of listing that person twice
    - `signature_fields` (default: one entry, `department: "--"`, `name: "--"`) — a list of additional approvers, each with a `department` and `name`; ask the user how many entries they need and what each one is
    - Initial revision entry: `revision_description` (default: "Initial release"), `eco_number` (default: "ECO-TBD"), `eco_date` (default: "MM-DD-YYYY")
 3. Substitute these into the template's YAML front matter. The first entry in `revisions` always mirrors `current_revision` for its `number` field.

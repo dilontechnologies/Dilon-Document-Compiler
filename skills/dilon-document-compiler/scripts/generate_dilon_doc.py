@@ -220,9 +220,32 @@ def create_revision_table(revisions, available_width):
     return table
 
 
+def _preparer_is_department_head(author, department_head):
+    """True when the department head is one of the document's preparers.
+
+    `author` may name several people separated by commas. Names are compared
+    ignoring case and extra whitespace. An unset value ('' or the '--'
+    placeholder the writer stub uses) never matches, so two unset fields are
+    not treated as "the same person".
+    """
+    def normalize(name):
+        return ' '.join(name.lower().split())
+
+    head = normalize(department_head or '')
+    if head in ('', '--'):
+        return False
+    return head in {normalize(name) for name in (author or '').split(',')}
+
+
 def create_signature_table(metadata, available_width):
     """
     Create a formatted signature-approval table as a Word table object.
+
+    The Department Head row is left out when the department head is also
+    the preparer (see _preparer_is_department_head): that person already
+    signs in the Preparer row, so listing them again would have them sign
+    twice. If that leaves no approvers at all, the Department/Name/Signature
+    header is dropped too.
 
     Previously baked directly into TEMPLATE_Word_Base.docx as a
     docxtpl-rendered table; built programmatically here instead so the
@@ -247,9 +270,21 @@ def create_signature_table(metadata, available_width):
     from docx.shared import Twips
 
     signature_fields = metadata.get('signature_fields') or []
+    department = metadata.get('department', '')
+
+    # Approver rows below the Preparer row: the department head (unless they
+    # are the preparer) followed by any additional signature_fields approvers.
+    approvers = []
+    if not _preparer_is_department_head(metadata.get('author', ''), metadata.get('department_head', '')):
+        approvers.append((department, metadata.get('department_head', '')))
+    approvers.extend((entry.get('department', ''), entry.get('name', '')) for entry in signature_fields)
+
+    # Header + Preparer rows, then (only if anyone is left to approve) the
+    # Department/Name/Signature header and one row per approver.
+    total_rows = 2 + (1 + len(approvers) if approvers else 0)
 
     temp_doc = Document()
-    table = temp_doc.add_table(rows=4 + len(signature_fields), cols=3)
+    table = temp_doc.add_table(rows=total_rows, cols=3)
     table.style = 'Normal Table'
 
     # Group/Department and Signature widths match an approved, hand-tuned
@@ -280,8 +315,6 @@ def create_signature_table(metadata, available_width):
             shading.set(qn('w:fill'), fill)
             cell._element.get_or_add_tcPr().append(shading)
 
-    department = metadata.get('department', '')
-
     set_cell(0, 0, 'Group', bold=True, center=True, fill='BFBFBF')
     set_cell(0, 1, 'Preparer', bold=True, center=False, fill='BFBFBF')
     set_cell(0, 2, 'Signature', bold=True, center=True, fill='BFBFBF')
@@ -290,19 +323,16 @@ def create_signature_table(metadata, available_width):
     set_cell(1, 1, metadata.get('author', ''), center=False, fill='FFFFFF')
     set_cell(1, 2, 'Electronic', center=True)
 
-    set_cell(2, 0, 'Department', bold=True, center=True, fill='C0C0C0')
-    set_cell(2, 1, 'Name', bold=True, center=False, fill='C0C0C0')
-    set_cell(2, 2, 'Signature', bold=True, center=True, fill='C0C0C0')
+    if approvers:
+        set_cell(2, 0, 'Department', bold=True, center=True, fill='C0C0C0')
+        set_cell(2, 1, 'Name', bold=True, center=False, fill='C0C0C0')
+        set_cell(2, 2, 'Signature', bold=True, center=True, fill='C0C0C0')
 
-    set_cell(3, 0, department, center=True)
-    set_cell(3, 1, metadata.get('department_head', ''), center=False)
-    set_cell(3, 2, 'Electronic', center=True)
-
-    for i, entry in enumerate(signature_fields):
-        row_idx = 4 + i
-        set_cell(row_idx, 0, entry.get('department', ''), center=True)
-        set_cell(row_idx, 1, entry.get('name', ''), center=False)
-        set_cell(row_idx, 2, 'Electronic', center=True)
+        for i, (approver_department, approver_name) in enumerate(approvers):
+            row_idx = 3 + i
+            set_cell(row_idx, 0, approver_department, center=True)
+            set_cell(row_idx, 1, approver_name, center=False)
+            set_cell(row_idx, 2, 'Electronic', center=True)
 
     table.alignment = WD_ALIGN_PARAGRAPH.CENTER
 

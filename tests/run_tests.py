@@ -414,6 +414,85 @@ def test_create_signature_table_empty_signature_fields():
     check(rows_text[3] == ["Engineering", "Dept Head", "Electronic"], f"row 3 has the department head, got {rows_text[3]}")
 
 
+def _signature_rows(metadata):
+    """Build a signature table for `metadata` and return its rows as lists of cell text."""
+    table = compiler.create_signature_table(metadata, Inches(6.768055555555556))
+    return [[c.text for c in row.cells] for row in table.rows]
+
+
+def test_signature_table_omits_department_head_when_preparer_is_department_head():
+    """A preparer who is also the department head already signs in the
+    Preparer row, so the Department Head row is left out rather than listing
+    the same person twice. The approver block (header + signature_fields)
+    still follows."""
+    rows = _signature_rows({
+        "department": "Quality",
+        "author": "Pedro Cruz",
+        "department_head": "Pedro Cruz",
+        "signature_fields": [
+            {"department": "Quality", "name": "Matt Morales"},
+            {"department": "Engineering", "name": "Kevin Lint"},
+        ],
+    })
+    check(len(rows) == 5, f"preparer-is-department-head table has 5 rows (no department-head row), got {len(rows)}: {rows}")
+    check(rows[1] == ["Quality", "Pedro Cruz", "Electronic"], f"row 1 is the preparer, got {rows[1]}")
+    check(rows[2] == ["Department", "Name", "Signature"], f"row 2 is still the approver header, got {rows[2]}")
+    check(rows[3] == ["Quality", "Matt Morales", "Electronic"], f"row 3 is the first signature_fields entry, got {rows[3]}")
+    check(rows[4] == ["Engineering", "Kevin Lint", "Electronic"], f"row 4 is the second signature_fields entry, got {rows[4]}")
+    names = [r[1] for r in rows]
+    check(names.count("Pedro Cruz") == 1, f"the preparer/department head appears exactly once, got {names}")
+
+
+def test_signature_table_department_head_match_ignores_case_and_whitespace():
+    """'  pedro  cruz ' and 'Pedro Cruz' are the same person."""
+    rows = _signature_rows({
+        "department": "Quality",
+        "author": "Pedro Cruz",
+        "department_head": "  pedro   cruz ",
+        "signature_fields": [{"department": "Quality", "name": "Matt Morales"}],
+    })
+    check(len(rows) == 4, f"case/whitespace-variant department head is still omitted (4 rows), got {len(rows)}: {rows}")
+
+
+def test_signature_table_department_head_matches_any_of_multiple_authors():
+    """When several people prepared the document (comma-separated author),
+    a department head who is one of them is still omitted."""
+    rows = _signature_rows({
+        "department": "Engineering",
+        "author": "Jane Author, Pedro Cruz",
+        "department_head": "Pedro Cruz",
+        "signature_fields": [{"department": "Quality", "name": "Matt Morales"}],
+    })
+    check(len(rows) == 4, f"department head among several authors is omitted (4 rows), got {len(rows)}: {rows}")
+    check(rows[1] == ["Engineering", "Jane Author, Pedro Cruz", "Electronic"], f"row 1 keeps the full author string, got {rows[1]}")
+
+
+def test_signature_table_drops_empty_approver_block():
+    """If omitting the department head leaves no approvers at all, the
+    'Department | Name | Signature' header is dropped too - no header over nothing."""
+    rows = _signature_rows({
+        "department": "Quality",
+        "author": "Pedro Cruz",
+        "department_head": "Pedro Cruz",
+        "signature_fields": [],
+    })
+    check(len(rows) == 2, f"only the Preparer header and row remain (2 rows), got {len(rows)}: {rows}")
+    check(rows[0] == ["Group", "Preparer", "Signature"], f"row 0 is the preparer header, got {rows[0]}")
+
+
+def test_signature_table_unset_placeholders_are_not_a_match():
+    """The default stub has author '--' and department_head '--'. Two unset
+    placeholders are not 'the same person', so a fresh stub keeps its
+    Department Head row."""
+    rows = _signature_rows({
+        "department": "--",
+        "author": "--",
+        "department_head": "--",
+        "signature_fields": [],
+    })
+    check(len(rows) == 4, f"placeholder author/department head keeps the department-head row (4 rows), got {len(rows)}: {rows}")
+
+
 def test_compile_signature_table_generated_programmatically():
     """The signature-approval table is now built by create_signature_table()
     and inserted into Part A directly, instead of being pre-baked into
@@ -3296,6 +3375,11 @@ def main():
     test_compile_valid_document()
     test_create_signature_table_structure()
     test_create_signature_table_empty_signature_fields()
+    test_signature_table_omits_department_head_when_preparer_is_department_head()
+    test_signature_table_department_head_match_ignores_case_and_whitespace()
+    test_signature_table_department_head_matches_any_of_multiple_authors()
+    test_signature_table_drops_empty_approver_block()
+    test_signature_table_unset_placeholders_are_not_a_match()
     test_compile_signature_table_generated_programmatically()
     test_compile_has_no_leading_blank_paragraph()
     test_compile_has_no_title_page()
